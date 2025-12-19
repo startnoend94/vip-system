@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>2024 尾牙貴賓即時更新系統</title>
+    <title>尾牙貴賓即時更新系統</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Firebase SDK -->
     <script type="module">
@@ -73,9 +73,13 @@
                 <div class="grid grid-cols-2 gap-3 mb-4">
                     <input type="number" id="in-rank" placeholder="排序ID" class="p-3 border rounded-xl text-sm bg-slate-50">
                     <select id="in-cat" class="p-3 border rounded-xl text-sm bg-slate-50">
-                        <option value="府內長官">府內長官</option>
-                        <option value="鄉鎮衛生所">鄉鎮衛生所</option>
-                        <option value="公會">公會</option>
+                        <option value="縣市政府長官">縣市政府長官</option>
+                        <option value="長照推動小組委員">長照推動小組委員</option>
+                        <option value="長期照顧服務爭議調處會委員">長期照顧服務爭議調處會委員</option>
+                        <option value="屏東縣長期照顧服務機構法人設立審查委員">屏東縣長期照顧服務機構法人設立審查委員</option>
+                        <option value="屏東業界公會協會">屏東業界公會協會</option>
+                         <option value="學術單位">學術單位</option>
+                        
                     </select>
                     <input type="text" id="in-name" placeholder="貴賓姓名" class="p-3 border rounded-xl text-sm bg-slate-50 col-span-2">
                     <input type="text" id="in-title" placeholder="職稱/單位" class="p-3 border rounded-xl text-sm bg-slate-50 col-span-2">
@@ -102,7 +106,7 @@
         <!-- 3. 主持人畫面 (預設) -->
         <section id="view-host" class="space-y-8">
             <div class="text-center py-4">
-                <h1 class="text-4xl font-black text-slate-800 tracking-tighter">VIP 抵達快訊</h1>
+                <h1 class="text-4xl font-black text-slate-800 tracking-tighter">貴賓抵達快訊</h1>
                 <p id="stats-text" class="text-xs text-slate-400 font-bold mt-1 uppercase tracking-widest">Live Sync Enabled</p>
             </div>
             <div id="host-content" class="space-y-10">
@@ -116,7 +120,7 @@
         import { collection, onSnapshot, addDoc, updateDoc, doc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         let guests = [];
-        const categories = ['府內長官', '鄉鎮衛生所', '公會'];
+        const categories = ['縣市政府長官', '長照推動小組委員', '長期照顧服務爭議調處會委員', '屏東縣長期照顧服務機構法人設立審查委員', '屏東業界公會協會', '學術單位'];
 
         // 核心同步邏輯
         async function init() {
@@ -231,7 +235,7 @@
                 if (html === '') {
                     html = `<div class="text-center py-20 bg-white rounded-[3rem] border-4 border-dashed border-slate-100">
                         <div class="text-5xl mb-4">✨</div>
-                        <h3 class="text-xl font-bold text-slate-300">宴會準備中...</h3>
+                        <h3 class="text-xl font-bold text-slate-300">活動準備中...</h3>
                     </div>`;
                 }
                 content.innerHTML = html;
@@ -307,4 +311,5 @@
         init();
     </script>
 </body>
+
 </html>
