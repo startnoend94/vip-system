@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2024 尾牙貴賓即時更新系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, doc, onSnapshot, updateDoc, addDoc, deleteDoc, query } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        // --- 請在此處貼入您的 Firebase 設定 (Firebase Console -> 專案設定 -> 一般) ---
+        // 如果您還沒有設定，系統會暫時使用本機儲存 (LocalStorage) 供您測試介面
+        const firebaseConfig = {
+  apiKey: "AIzaSyCi7k9J862BlNHikpVhDqB-etWrE8ZyiVg",
+  authDomain: "visit-e346d.firebaseapp.com",
+  projectId: "visit-e346d",
+  storageBucket: "visit-e346d.firebasestorage.app",
+  messagingSenderId: "300140356356",
+  appId: "1:300140356356:web:9a0cfb6ac43f9d42ab6651",
+  measurementId: "G-67JM5DD18M"
+        };
+
+        // 初始化 Firebase (若未填寫則進入測試模式)
+        let db = null;
+        let isCloud = false;
+        if (firebaseConfig.apiKey) {
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            db = getFirestore(app);
+            signInAnonymously(auth);
+            isCloud = true;
+        }
+
+        window.VIP_CONFIG = { db, isCloud, collectionName: "vip_guests_2024" };
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        body { font-family: 'Noto+Sans+TC', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .tab-active { color: #ef4444; border-bottom: 3px solid #ef4444; font-weight: bold; }
+        .card-new { animation: border-pulse 2s infinite; }
+        @keyframes border-pulse {
+            0% { border-color: #fbbf24; box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.4); }
+            70% { border-color: #fbbf24; box-shadow: 0 0 0 10px rgba(251, 191, 36, 0); }
+            100% { border-color: #fbbf24; box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen pb-20">
+
+    <!-- 頂部導航 -->
+    <nav class="bg-white border-b sticky top-0 z-50 px-4 shadow-sm">
+        <div class="max-w-md mx-auto flex justify-between">
+            <button onclick="showView('setup')" id="nav-setup" class="py-4 px-2 text-sm text-slate-400">名單設定</button>
+            <button onclick="showView('reception')" id="nav-reception" class="py-4 px-2 text-sm text-slate-400">招待組</button>
+            <button onclick="showView('host')" id="nav-host" class="py-4 px-2 text-sm text-slate-400 tab-active">主持人</button>
+        </div>
+    </nav>
+
+    <!-- 連線狀態燈 -->
+    <div id="connection-status" class="bg-slate-800 text-white text-[10px] py-1 text-center tracking-widest font-bold uppercase">
+        Checking System Status...
+    </div>
+
+    <main id="app" class="max-w-md mx-auto p-4">
+        
+        <!-- 1. 設定畫面 -->
+        <section id="view-setup" class="hidden">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border mb-6">
+                <h2 class="font-bold text-lg mb-4">🆕 新增貴賓</h2>
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <input type="number" id="in-rank" placeholder="排序ID" class="p-3 border rounded-xl text-sm bg-slate-50">
+                    <select id="in-cat" class="p-3 border rounded-xl text-sm bg-slate-50">
+                        <option value="府內長官">府內長官</option>
+                        <option value="鄉鎮衛生所">鄉鎮衛生所</option>
+                        <option value="公會">公會</option>
+                    </select>
+                    <input type="text" id="in-name" placeholder="貴賓姓名" class="p-3 border rounded-xl text-sm bg-slate-50 col-span-2">
+                    <input type="text" id="in-title" placeholder="職稱/單位" class="p-3 border rounded-xl text-sm bg-slate-50 col-span-2">
+                </div>
+                <button onclick="handleAddGuest()" class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold active:scale-95 transition">加入名單</button>
+            </div>
+            
+            <div id="setup-list" class="space-y-2">
+                <!-- JS Inject -->
+            </div>
+        </section>
+
+        <!-- 2. 招待組畫面 -->
+        <section id="view-reception" class="hidden space-y-3">
+            <div class="bg-red-600 text-white p-6 rounded-3xl shadow-lg mb-6">
+                <h2 class="text-xl font-bold">招待組報到台</h2>
+                <p class="text-xs opacity-70">勾選抵達，主持人端秒速同步</p>
+            </div>
+            <div id="reception-list" class="space-y-3">
+                <!-- JS Inject -->
+            </div>
+        </section>
+
+        <!-- 3. 主持人畫面 (預設) -->
+        <section id="view-host" class="space-y-8">
+            <div class="text-center py-4">
+                <h1 class="text-4xl font-black text-slate-800 tracking-tighter">VIP 抵達快訊</h1>
+                <p id="stats-text" class="text-xs text-slate-400 font-bold mt-1 uppercase tracking-widest">Live Sync Enabled</p>
+            </div>
+            <div id="host-content" class="space-y-10">
+                <!-- JS Inject -->
+            </div>
+        </section>
+
+    </main>
+
+    <script type="module">
+        import { collection, onSnapshot, addDoc, updateDoc, doc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        let guests = [];
+        const categories = ['府內長官', '鄉鎮衛生所', '公會'];
+
+        // 核心同步邏輯
+        async function init() {
+            const { db, isCloud, collectionName } = window.VIP_CONFIG;
+            const statusEl = document.getElementById('connection-status');
+
+            if (isCloud) {
+                statusEl.innerHTML = "● 雲端同步模式：已連線";
+                statusEl.className = "bg-emerald-500 text-white text-[10px] py-1 text-center font-bold uppercase";
+                
+                // 實時監聽資料庫
+                const q = collection(db, collectionName);
+                onSnapshot(q, (snapshot) => {
+                    guests = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    render();
+                });
+            } else {
+                statusEl.innerHTML = "⚠ 本機測試模式：資料無法跨裝置同步";
+                statusEl.className = "bg-amber-500 text-white text-[10px] py-1 text-center font-bold uppercase";
+                const saved = localStorage.getItem('vip_backup');
+                if (saved) guests = JSON.parse(saved);
+                render();
+            }
+        }
+
+        // 渲染畫面
+        window.render = () => {
+            const currentView = window.currentView || 'host';
+            const sorted = [...guests].sort((a,b) => a.rank - b.rank);
+
+            // 1. Setup
+            if (currentView === 'setup') {
+                const list = document.getElementById('setup-list');
+                list.innerHTML = sorted.map(g => `
+                    <div class="bg-white p-4 rounded-xl border flex justify-between items-center">
+                        <div>
+                            <span class="text-[10px] bg-slate-100 px-2 rounded font-bold mr-2">ID:${g.rank}</span>
+                            <span class="font-bold">${g.name}</span>
+                            <p class="text-xs text-slate-400">${g.title}</p>
+                        </div>
+                        <button onclick="handleDelete('${g.id}')" class="text-slate-300 px-2">刪除</button>
+                    </div>
+                `).join('');
+            }
+
+            // 2. Reception
+            if (currentView === 'reception') {
+                const list = document.getElementById('reception-list');
+                list.innerHTML = sorted.map(g => `
+                    <div class="p-4 rounded-2xl border flex flex-col gap-3 ${g.arrived ? 'bg-emerald-50 border-emerald-200 shadow-inner' : 'bg-white border-slate-200'}">
+                        <div class="flex items-center gap-3">
+                            <div onclick="handleToggle('${g.id}', 'arrived')" class="w-12 h-12 rounded-xl flex items-center justify-center cursor-pointer ${g.arrived ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-300'}">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            </div>
+                            <div class="flex-1">
+                                <div class="font-bold">${g.name} <span class="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">${g.category}</span></div>
+                                <div class="text-xs text-slate-500">${g.title}</div>
+                            </div>
+                        </div>
+                        <input type="text" placeholder="填寫禮品內容..." 
+                            class="w-full pl-3 p-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none"
+                            value="${g.gift || ''}" 
+                            onchange="handleUpdateGift('${g.id}', this.value)">
+                    </div>
+                `).join('');
+            }
+
+            // 3. Host
+            if (currentView === 'host') {
+                const content = document.getElementById('host-content');
+                let html = '';
+                
+                categories.forEach(cat => {
+                    const group = sorted.filter(g => g.category === cat && g.arrived);
+                    const unintroduced = group.filter(g => !g.introduced);
+                    const introduced = group.filter(g => g.introduced);
+
+                    if (group.length > 0) {
+                        html += `<div class="space-y-4">
+                            <div class="flex items-baseline gap-2 border-b-2 border-slate-200 pb-1">
+                                <h3 class="text-2xl font-black text-slate-800 tracking-tight">${cat}</h3>
+                                <span class="text-[10px] font-bold text-slate-300">GUESTS</span>
+                            </div>
+                            <div class="grid gap-4">
+                                ${unintroduced.map(g => `
+                                    <div class="bg-white border-4 border-yellow-400 p-6 rounded-[2.5rem] shadow-xl relative card-new">
+                                        <div class="absolute -top-3 right-6 bg-yellow-400 text-yellow-900 text-[10px] font-black px-3 py-1 rounded-full shadow-lg">NEW ARRIVAL</div>
+                                        <div class="mb-4">
+                                            <h4 class="text-4xl font-black text-slate-900 leading-none mb-2">${g.name}</h4>
+                                            <p class="text-lg font-bold text-slate-500">${g.title}</p>
+                                        </div>
+                                        ${g.gift ? `<div class="mb-4 flex items-center gap-2 bg-red-50 p-3 rounded-2xl text-red-700 font-bold border border-red-100">
+                                            <span class="text-lg">🎁</span> ${g.gift}
+                                        </div>` : ''}
+                                        <button onclick="handleToggle('${g.id}', 'introduced')" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-lg active:scale-95 shadow-lg">標記已介紹</button>
+                                    </div>
+                                `).join('')}
+                                ${introduced.map(g => `
+                                    <div class="bg-slate-100 p-4 rounded-3xl flex justify-between items-center opacity-40 grayscale">
+                                        <div>
+                                            <div class="font-bold text-slate-600 line-through">${g.name}</div>
+                                            <div class="text-[10px] text-slate-400">${g.title}</div>
+                                        </div>
+                                        <button onclick="handleToggle('${g.id}', 'introduced')" class="text-[10px] text-slate-400 underline">撤回</button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>`;
+                    }
+                });
+
+                if (html === '') {
+                    html = `<div class="text-center py-20 bg-white rounded-[3rem] border-4 border-dashed border-slate-100">
+                        <div class="text-5xl mb-4">✨</div>
+                        <h3 class="text-xl font-bold text-slate-300">宴會準備中...</h3>
+                    </div>`;
+                }
+                content.innerHTML = html;
+            }
+        };
+
+        // 操作處理
+        window.showView = (v) => {
+            window.currentView = v;
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`view-${v}`).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('tab-active'));
+            document.getElementById(`nav-${v}`).classList.add('tab-active');
+            render();
+        };
+
+        window.handleAddGuest = async () => {
+            const rank = parseInt(document.getElementById('in-rank').value);
+            const category = document.getElementById('in-cat').value;
+            const name = document.getElementById('in-name').value;
+            const title = document.getElementById('in-title').value;
+            if (!name || !rank) return alert('請填寫姓名與編號');
+
+            const { db, isCloud, collectionName } = window.VIP_CONFIG;
+            const data = { rank, category, name, title, arrived: false, introduced: false, gift: '' };
+
+            if (isCloud) {
+                await addDoc(collection(db, collectionName), data);
+            } else {
+                guests.push({ id: Date.now().toString(), ...data });
+                localStorage.setItem('vip_backup', JSON.stringify(guests));
+                render();
+            }
+            document.getElementById('in-name').value = '';
+            document.getElementById('in-title').value = '';
+        };
+
+        window.handleToggle = async (id, field) => {
+            const g = guests.find(i => i.id === id);
+            const { db, isCloud, collectionName } = window.VIP_CONFIG;
+            if (isCloud) {
+                await updateDoc(doc(db, collectionName, id), { [field]: !g[field] });
+            } else {
+                g[field] = !g[field];
+                localStorage.setItem('vip_backup', JSON.stringify(guests));
+                render();
+            }
+        };
+
+        window.handleUpdateGift = async (id, val) => {
+            const { db, isCloud, collectionName } = window.VIP_CONFIG;
+            if (isCloud) {
+                await updateDoc(doc(db, collectionName, id), { gift: val });
+            } else {
+                const g = guests.find(i => i.id === id);
+                g.gift = val;
+                localStorage.setItem('vip_backup', JSON.stringify(guests));
+                render();
+            }
+        };
+
+        window.handleDelete = async (id) => {
+            const { db, isCloud, collectionName } = window.VIP_CONFIG;
+            if (isCloud) {
+                await deleteDoc(doc(db, collectionName, id));
+            } else {
+                guests = guests.filter(i => i.id !== id);
+                localStorage.setItem('vip_backup', JSON.stringify(guests));
+                render();
+            }
+        };
+
+        init();
+    </script>
+</body>
+</html>
